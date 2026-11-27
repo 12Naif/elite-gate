@@ -29,7 +29,8 @@ const Ctx = createContext<{ c: Colors; isDark: boolean; mode: Mode; setMode: (m:
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const sys = useColorScheme();
   const [mode, setModeState] = useState<Mode>('light');
-  useEffect(() => { AsyncStorage.getItem('theme').then(v => v && setModeState(v as Mode)); }, []);
+  // Light by default (as in Figma). Old 'system' values from earlier builds become light.
+  useEffect(() => { AsyncStorage.getItem('theme').then(v => v === 'dark' && setModeState('dark')); }, []);
   const setMode = (m: Mode) => { setModeState(m); AsyncStorage.setItem('theme', m); };
   const isDark = mode === 'dark' || (mode === 'system' && sys === 'dark');
   const value = useMemo(() => ({ c: isDark ? dark : light, isDark, mode, setMode }), [isDark, mode]);
