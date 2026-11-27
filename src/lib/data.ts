@@ -59,3 +59,27 @@ export async function rpc<T = any>(name: string, args: Record<string, any> = {})
 export { unwrap };
 
 export const minPrice = (e: EventRow) => Math.min(...(e.ticket_types ?? []).map(t => Number(t.price)));
+
+// ---- Saved events (table: saved_events) ----
+export async function fetchSavedIds(): Promise<string[]> {
+  const { data, error } = await supabase.from('saved_events').select('event_id');
+  if (error) return [];
+  return (data ?? []).map((r: any) => r.event_id);
+}
+export async function toggleSaved(eventId: string, on: boolean) {
+  const { data: { user } } = await supabase.auth.getUser(); if (!user) return;
+  if (on) await supabase.from('saved_events').upsert({ user_id: user.id, event_id: eventId });
+  else await supabase.from('saved_events').delete().eq('user_id', user.id).eq('event_id', eventId);
+}
+
+/** Group a user's tickets by order so one card = one booking (like the design) */
+export type Booking = { key: string; event: EventRow; tickets: Ticket[] };
+export function groupBookings(list: Ticket[]): Booking[] {
+  const m = new Map<string, Booking>();
+  for (const t of list) {
+    const k = (t as any).order_id ?? t.id;
+    if (!m.has(k)) m.set(k, { key: k, event: t.events, tickets: [] });
+    m.get(k)!.tickets.push(t);
+  }
+  return [...m.values()];
+}

@@ -1,48 +1,40 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
-import { Button, Card, Chip, Divider, ErrorText, Input, ListRow, Row, Screen, T } from '../src/components/ui';
-import { rpc } from '../src/lib/data';
+import { View } from 'react-native';
+import { Badge, Card, Divider, Label, ListRow, Screen, Toggle } from '../src/components/ui';
 import { useI18n } from '../src/lib/i18n';
 import { useSession } from '../src/lib/session';
-import { supabase } from '../src/lib/supabase';
 import { useTheme } from '../src/lib/theme';
 
 export default function Settings() {
-  const { c, mode, setMode } = useTheme(); const { t, lang, setLang } = useI18n(); const { profile, refreshProfile } = useSession();
-  const [name, setName] = useState(profile?.full_name ?? ''); const [user, setUser] = useState(profile?.username ?? '');
-  const [msg, setMsg] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setName(profile?.full_name ?? ''); setUser(profile?.username ?? ''); }, [profile?.id]);
-
-  const save = async () => {
-    setErr(null); setMsg(null);
-    const { error } = await supabase.from('profiles').update({ full_name: name.trim(), username: user.trim().toLowerCase().replace(/[^a-z0-9_]/g, '') }).eq('id', profile!.id);
-    if (error) setErr(error.code === '23505' ? (lang === 'ar' ? 'اسم المستخدم مأخوذ.' : 'Username is taken.') : t('generic_error')); else { setMsg(t('saved')); refreshProfile(); }
-  };
-  const chooseLang = (l: 'en' | 'ar') => { setLang(l); if (profile) supabase.from('profiles').update({ lang: l }).eq('id', profile.id); };
-
+  const { isDark, setMode } = useTheme(); const { L, lang } = useI18n(); const { session } = useSession();
+  const [notif, setNotif] = useState(true);
+  useEffect(() => { AsyncStorage.getItem('notif').then(v => v && setNotif(v === '1')); }, []);
+  const setN = (v: boolean) => { setNotif(v); AsyncStorage.setItem('notif', v ? '1' : '0'); };
+  const verified = !!session?.user.email_confirmed_at;
   return (
-    <Screen title={t('settings')}>
-      <Card style={{ gap: 12 }}>
-        <Input label={t('fullName')} value={name} onChangeText={setName} />
-        <Input label={t('username')} value={user} onChangeText={setUser} />
-        <ErrorText text={err} />{msg && <T size={13} color={c.success}>{msg}</T>}
-        <Button label={t('save')} onPress={save} />
-      </Card>
-      <Card style={{ gap: 12 }}>
-        <T w="semibold">{t('language')}</T>
-        <Row gap={8}><Chip label="العربية" active={lang === 'ar'} onPress={() => chooseLang('ar')} /><Chip label="English" active={lang === 'en'} onPress={() => chooseLang('en')} /></Row>
+    <Screen title={L('Settings', 'الإعدادات')}>
+      <Label>{L('Preferences', 'التفضيلات')}</Label>
+      <Card pad={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
+        <ListRow icon="globe" title={L('Language', 'اللغة')} sub={lang === 'ar' ? 'العربية' : 'English'} onPress={() => router.push('/language')} />
         <Divider />
-        <T w="semibold">{t('darkMode')}</T>
-        <Row gap={8}>{(['system', 'light', 'dark'] as const).map(m => <Chip key={m} label={t(m)} active={mode === m} onPress={() => setMode(m)} />)}</Row>
+        <ListRow icon="moon" title={L('Dark mode', 'الوضع الليلي')} sub={L('Easier on the eyes at night', 'أريح للعين في الليل')} right={<Toggle value={isDark} onChange={v => setMode(v ? 'dark' : 'light')} />} />
+        <Divider />
+        <ListRow icon="bell" title={L('Notifications', 'الإشعارات')} sub={L('Event alerts and reminders', 'تنبيهات وتذكيرات الفعاليات')} right={<Toggle value={notif} onChange={setN} />} />
       </Card>
-      <Card pad={0} style={{ paddingHorizontal: 16 }}>
-        <ListRow icon="scan" title={t('staffMode')} right={<Switch value={profile?.role === 'staff'} onValueChange={async () => { await rpc('demo_toggle_staff'); refreshProfile(); }} />} />
+      <Label>{L('Account', 'الحساب')}</Label>
+      <Card pad={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
+        <ListRow icon="user" title={L('Personal info', 'المعلومات الشخصية')} sub={L('Name and username', 'الاسم واسم المستخدم')} onPress={() => router.push('/personal-info')} />
+        <Divider />
+        <ListRow icon="verified" title={L('Email', 'الإيميل')} sub={session?.user.email ?? ''}
+          right={<Badge tone={verified ? 'success' : 'neutral'} label={verified ? L('Verified', 'موثّق') : L('Unverified', 'غير موثّق')} />} />
       </Card>
-      <Card pad={0} style={{ paddingHorizontal: 16 }}>
-        <ListRow icon="trash" danger title={t('deleteAccount')} onPress={() => router.push('/delete-account')} />
+      <Label>{L('Danger zone', 'منطقة الخطر')}</Label>
+      <Card pad={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
+        <ListRow icon="trash" danger title={L('Delete account', 'حذف الحساب')} sub={L('Permanently remove your data', 'حذف بياناتك نهائيًا')} onPress={() => router.push('/delete-account')} />
       </Card>
-      <View style={{ height: 20 }} />
+      <View style={{ height: 8 }} />
     </Screen>
   );
 }

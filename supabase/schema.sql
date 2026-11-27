@@ -435,3 +435,18 @@ grant insert on public.messages to authenticated;
 grant execute on function public.purchase_tickets, public.list_ticket, public.cancel_listing, public.buy_listing,
   public.send_ticket, public.live_code, public.verify_code, public.top_up, public.add_review, public.create_group,
   public.delete_account, public.demo_toggle_staff, public.is_member to authenticated;
+
+-- =====================================================================
+-- v2: saved events (heart button / Saved tab)
+-- =====================================================================
+create table if not exists public.saved_events (
+  user_id uuid not null references public.profiles(id) on delete cascade default auth.uid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, event_id)
+);
+alter table public.saved_events enable row level security;
+create policy "read own saved" on public.saved_events for select to authenticated using (user_id = auth.uid());
+create policy "add own saved" on public.saved_events for insert to authenticated with check (user_id = auth.uid());
+create policy "remove own saved" on public.saved_events for delete to authenticated using (user_id = auth.uid());
+grant select, insert, delete on public.saved_events to authenticated;

@@ -14,7 +14,7 @@ export const supabase = createClient(SUPABASE_URL || 'https://placeholder.supaba
     storage: Platform.OS === 'web' ? undefined : AsyncStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    detectSessionInUrl: Platform.OS === 'web',
   },
 });
 

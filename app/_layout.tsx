@@ -8,6 +8,7 @@ import { Loading } from '../src/components/ui';
 import { I18nProvider } from '../src/lib/i18n';
 import { SessionProvider, useSession } from '../src/lib/session';
 import { ThemeProvider, useTheme } from '../src/lib/theme';
+import { SavedProvider } from '../src/lib/saved';
 
 function Gate() {
   const { session, loading } = useSession();
@@ -30,7 +31,7 @@ export default function Root() {
   if (!loaded) return null;
   return (
     <SafeAreaProvider>
-      <ThemeProvider><I18nProvider><SessionProvider><Gate /></SessionProvider></I18nProvider></ThemeProvider>
+      <ThemeProvider><I18nProvider><SessionProvider><SavedProvider><Gate /></SavedProvider></SessionProvider></I18nProvider></ThemeProvider>
     </SafeAreaProvider>
   );
 }

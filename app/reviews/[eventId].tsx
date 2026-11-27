@@ -1,57 +1,62 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Chip, Empty, ErrorText, Input, Pill, Row, Screen, Stars, T } from '../../src/components/ui';
-import { fetchEvent, rpc, unwrap, useQuery } from '../../src/lib/data';
+import { Avatar, Badge, Button, Card, Chip, Empty, Note, Row, Screen, Stars, T } from '../../src/components/ui';
+import { unwrap, useQuery } from '../../src/lib/data';
 import { TKey, useI18n } from '../../src/lib/i18n';
-import { errorKey, supabase } from '../../src/lib/supabase';
+import { supabase } from '../../src/lib/supabase';
 import { useTheme } from '../../src/lib/theme';
 
-const TAGS = ['tag_sound', 'tag_performance', 'tag_entry', 'tag_org', 'tag_venue', 'tag_parking'] as const;
-
 export default function Reviews() {
-  const { eventId, rate } = useLocalSearchParams<{ eventId: string; rate?: string }>();
-  const { c } = useTheme(); const { t, L } = useI18n();
-  const { data: e } = useQuery(() => fetchEvent(eventId!), [eventId]);
-  const { data: reviews, reload } = useQuery(() => unwrap<any[]>(supabase.from('reviews').select('*, profiles(full_name)').eq('event_id', eventId!).order('created_at', { ascending: false })), [eventId]);
-  const [stars, setStars] = useState(0); const [tags, setTags] = useState<string[]>([]); const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [form, setForm] = useState(rate === '1');
-
-  const submit = async () => {
-    setBusy(true); setErr(null);
-    try { await rpc('add_review', { p_event: eventId, p_rating: stars, p_tags: tags, p_body: body.trim() }); setForm(false); reload(); }
-    catch (x) { setErr(t(errorKey(x) as TKey)); } finally { setBusy(false); }
+  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+  const { c } = useTheme(); const { t, L, lang } = useI18n();
+  const { data: reviews } = useQuery(() => unwrap<any[]>(supabase.from('reviews').select('*, profiles(full_name)').eq('event_id', eventId!).order('created_at', { ascending: false })), [eventId]);
+  const [f, setF] = useState<'recent' | '5'>('recent');
+  const all = reviews ?? []; const n = all.length;
+  const avg = n ? all.reduce((a, r) => a + r.rating, 0) / n : 0;
+  const dist = [5, 4, 3, 2, 1].map(s => [s, n ? all.filter(r => r.rating === s).length / n : 0] as const);
+  const list = f === '5' ? all.filter(r => r.rating === 5) : all;
+  const ago = (iso: string) => {
+    const d = Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
+    return d <= 0 ? L('Today', 'اليوم') : d === 1 ? L('Yesterday', 'أمس') : L(`${d} days ago`, `قبل ${d} أيام`);
   };
-  const avg = reviews?.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : '–';
-
   return (
-    <Screen title={t('reviews')}>
-      {e && (form ? (
-        <Card style={{ gap: 14, alignItems: 'center' }}>
-          <T size={20} w="bold" center>{t('howWas')} {L(e.title_en, e.title_ar)}?</T>
-          <Stars value={stars} size={40} onChange={setStars} />
-          <Row gap={8} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-            {TAGS.map(k => <Chip key={k} label={t(k)} active={tags.includes(k)} onPress={() => setTags(x => (x.includes(k) ? x.filter(y => y !== k) : [...x, k]))} />)}
+    <Screen title={L('Reviews', 'التقييمات')}>
+      <Card><Row gap={20}>
+        <View style={{ gap: 2 }}>
+          <T size={40} w="bold">{n ? avg.toFixed(1) : '–'}</T>
+          <Stars value={Math.round(avg)} size={14} />
+          <T size={12} color={c.text2}>{n} {L('reviews', 'تقييم')}</T>
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          {dist.map(([s, p]) => (
+            <Row key={s} gap={8}>
+              <T size={12} w="medium" color={c.text2}>{s}</T>
+              <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.surface, overflow: 'hidden' }}>
+                <View style={{ width: `${Math.round(p * 100)}%`, height: 6, borderRadius: 3, backgroundColor: c.star, alignSelf: lang === 'ar' ? 'flex-end' : 'flex-start' }} />
+              </View>
+            </Row>
+          ))}
+        </View>
+      </Row></Card>
+      <Note icon="verified" text={L('Only people whose ticket was scanned at the gate can leave a review.', 'التقييم فقط للي انمسحت تذكرتهم عند البوابة.')} />
+      <Row gap={8}>
+        <Chip label={L('Most recent', 'الأحدث')} active={f === 'recent'} onPress={() => setF('recent')} />
+        <Chip label="5 ★" active={f === '5'} onPress={() => setF('5')} />
+      </Row>
+      {!list.length ? <Empty text={L('No reviews yet.', 'ما فيه تقييمات بعد.')} icon="star" /> : list.map(r => (
+        <Card key={r.id} style={{ gap: 10 }}>
+          <Row gap={10}>
+            <Avatar name={r.profiles?.full_name} size={36} />
+            <View style={{ flex: 1 }}><T size={15} w="semibold">{r.profiles?.full_name}</T><T size={12} color={c.muted}>{ago(r.created_at)}</T></View>
+            <Badge label={L('Attended', 'حضر')} tone="success" icon="check" />
           </Row>
-          <View style={{ alignSelf: 'stretch' }}><Input value={body} onChangeText={setBody} placeholder={t('tellOthers')} multiline /></View>
-          <View style={{ alignSelf: 'stretch', gap: 8 }}><ErrorText text={err} /><Button label={t('submit')} onPress={submit} loading={busy} disabled={!stars} /></View>
-          <T size={12} color={c.muted}>{t('onlyAttendees')}</T>
-        </Card>
-      ) : (
-        <Card><Row gap={16}>
-          <T size={40} w="bold">{avg}</T>
-          <View style={{ flex: 1, gap: 4 }}><Stars value={Math.round(Number(avg) || 0)} /><T size={13} color={c.text2}>{reviews?.length ?? 0} {t('reviewsCount')}</T></View>
-          <Button kind="outline" label={t('rateEvent')} onPress={() => setForm(true)} style={{ height: 42 }} />
-        </Row></Card>
-      ))}
-      {!reviews?.length ? <Empty text={t('noReviews')} icon="star" /> : reviews.map(r => (
-        <Card key={r.id} style={{ gap: 8 }}>
-          <Row justify="space-between"><T w="semibold">{r.profiles?.full_name}</T><Pill label={L('Attended', 'حضر')} tone="success" icon="check" /></Row>
-          <Stars value={r.rating} size={15} />
-          {!!r.body && <T>{r.body}</T>}
-          {r.tags?.length > 0 && <Row gap={6} style={{ flexWrap: 'wrap' }}>{r.tags.map((k: string) => <Pill key={k} label={t(k as TKey)} />)}</Row>}
+          <Stars value={r.rating} size={16} />
+          {!!r.body && <T size={15}>{r.body}</T>}
+          {r.tags?.length > 0 && <Row gap={6} style={{ flexWrap: 'wrap' }}>{r.tags.map((k: string) => <Badge key={k} label={t(k as TKey)} />)}</Row>}
         </Card>
       ))}
+      <Button kind="outline" label={L('Rate this event', 'قيّم الفعالية')} onPress={() => router.push(`/rate/${eventId}`)} />
     </Screen>
   );
 }

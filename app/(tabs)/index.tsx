@@ -1,75 +1,81 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../src/components/Icon';
-import { Rating } from '../../src/components/Rating';
-import { Card, Chip, Empty, ErrorText, Loading, Pill, Poster, Row, T } from '../../src/components/ui';
-import { EventRow, fetchEvents, minPrice, useQuery } from '../../src/lib/data';
-import { fmtDate, fmtTime, sar, TKey, useI18n } from '../../src/lib/i18n';
+import {
+  Chip, Empty, ErrorText, EventCardCompact, EventCardLarge, EventRowCard, HScroll, Loading, RoundBtn, Row, SectionHeader, T,
+} from '../../src/components/ui';
+import { EventRow, fetchEvents, useQuery } from '../../src/lib/data';
+import { useI18n } from '../../src/lib/i18n';
+import { useSaved } from '../../src/lib/saved';
 import { useSession } from '../../src/lib/session';
 import { useTheme } from '../../src/lib/theme';
+import { CATS } from '../../src/lib/cats';
 
-const cats = ['all', 'music', 'sports', 'shows', 'gaming', 'camping', 'podcasts'] as const;
+
+const SECTION: Record<string, [string, string]> = {
+  music: ['Music near you', 'موسيقى قريبة منك'], sports: ['Sports', 'رياضة'], shows: ['Shows', 'عروض'], gaming: ['Gaming', 'ألعاب'],
+  camping: ['Camping', 'تخييم'], podcasts: ['Podcasts', 'بودكاست'], kids: ['Kids', 'أطفال'], events: ['Events', 'فعاليات'],
+};
 
 export default function Home() {
-  const { c } = useTheme(); const { t, L, lang } = useI18n(); const { profile } = useSession(); const ins = useSafeAreaInsets();
+  const { c } = useTheme(); const { L } = useI18n(); const { profile } = useSession(); const ins = useSafeAreaInsets();
+  const { isSaved, toggle } = useSaved();
   const { data, loading, error, reload } = useQuery(fetchEvents);
-  const [cat, setCat] = useState<(typeof cats)[number]>('all');
+  const [cat, setCat] = useState('all');
   const upcoming = useMemo(() => (data ?? []).filter(e => new Date(e.starts_at) > new Date()), [data]);
-  const list = cat === 'all' ? upcoming : upcoming.filter(e => e.category === cat);
   const featured = upcoming.slice(0, 4);
+  const trending = [...upcoming].sort((a, b) => (b.stats?.review_count ?? 0) - (a.stats?.review_count ?? 0)).slice(0, 3);
+  const byCat = (k: string) => upcoming.filter(e => e.category === k);
+  const first = profile?.full_name?.split(' ')[0];
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.surface }} contentContainerStyle={{ paddingTop: ins.top + 12, paddingBottom: 30, gap: 18 }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}>
-      <View style={{ paddingHorizontal: 20, gap: 2 }}>
-        <Row justify="space-between">
-          <Row gap={4}><Icon name="pin" size={16} color={c.secondary} /><T size={14} w="semibold">{L('Riyadh', 'الرياض')}</T></Row>
-          <Pressable onPress={() => router.push('/market')}><Row gap={6}><Icon name="resell" size={18} color={c.link} /><T size={13} w="semibold" color={c.link}>{t('resaleMarket')}</T></Row></Pressable>
+    <ScrollView style={{ flex: 1, backgroundColor: c.surface }} contentContainerStyle={{ paddingTop: ins.top + 12, paddingBottom: 40, gap: 28 }}
+      refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={reload} />}>
+      {/* Header */}
+      <Row justify="space-between" style={{ paddingHorizontal: 24, height: 44 }}>
+        <View style={{ gap: 2 }}>
+          <T size={11} color={c.muted}>{L('Your location', 'موقعك')}</T>
+          <Row gap={4}><Icon name="pin" size={18} color={c.iconActive} /><T size={17} w="medium">{L('Riyadh', 'الرياض')}</T><Icon name="down" size={18} color={c.text} /></Row>
+        </View>
+        <Row gap={10}>
+          <RoundBtn icon="search" onPress={() => router.push('/explore')} />
+          <RoundBtn icon="bell" onPress={() => router.push('/notifications')} />
         </Row>
-        <T size={14} color={c.text2} style={{ marginTop: 8 }}>{t('hi')} {profile?.full_name?.split(' ')[0] ?? ''}</T>
-        <T size={24} w="bold">{t('whatThisWeekend')}</T>
+      </Row>
+
+      {/* Greeting */}
+      <View style={{ paddingHorizontal: 24, gap: 4 }}>
+        <T size={15} color={c.text2}>{L('Hi', 'هلا')} {first ? `${first},` : ''}</T>
+        <T size={24} w="bold">{L('What are we doing this weekend?', 'وش نسوي هالويكند؟')}</T>
       </View>
 
-      <FlatList horizontal data={cats as unknown as string[]} keyExtractor={x => x} showsHorizontalScrollIndicator={false} inverted={lang === 'ar'}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
-        renderItem={({ item }) => <Chip label={t(item as TKey)} active={cat === item} onPress={() => setCat(item as any)} />} />
+      <HScroll>{CATS.map(x => <Chip key={x.k} label={L(x.en, x.ar)} active={cat === x.k} onPress={() => setCat(x.k)} />)}</HScroll>
 
-      {loading && !data ? <Loading /> : error ? <View style={{ padding: 20 }}><ErrorText text={t('generic_error')} /></View> : (
+      {loading && !data ? <Loading /> : error ? <View style={{ paddingHorizontal: 24 }}><ErrorText text={L('Couldn’t load events. Pull to retry.', 'تعذّر تحميل الفعاليات. اسحب للتحديث.')} /></View> : cat !== 'all' ? (
+        <View style={{ paddingHorizontal: 24, gap: 10 }}>
+          {byCat(cat).length === 0 ? <Empty icon="calendar" text={L('No upcoming events in this category yet.', 'ما فيه فعاليات قادمة في هذا التصنيف حاليًا.')} />
+            : byCat(cat).map(e => <EventRowCard key={e.id} e={e} />)}
+        </View>
+      ) : (
         <>
-          {cat === 'all' && featured.length > 0 && (
-            <FlatList horizontal data={featured} keyExtractor={e => e.id} showsHorizontalScrollIndicator={false} inverted={lang === 'ar'}
-              contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}
-              renderItem={({ item: e }) => (
-                <Card pad={0} onPress={() => router.push(`/event/${e.id}`)} style={{ width: 300, overflow: 'hidden' }}>
-                  <Poster ev={e} height={170} radius={0}>
-                    <View style={{ position: 'absolute', top: 12, left: 12 }}><Pill tone="brand" label={`${t('from')} ${sar(minPrice(e), lang)}`} /></View>
-                  </Poster>
-                  <View style={{ padding: 14, gap: 4 }}>
-                    <Row justify="space-between" gap={8}><T size={18} w="semibold" style={{ flex: 1 }} numberOfLines={1}>{L(e.title_en, e.title_ar)}</T><Rating ev={e} /></Row>
-                    <Row gap={6}><Icon name="calendar" size={15} color={c.text2} /><T size={13} color={c.text2}>{fmtDate(e.starts_at, lang)} · {fmtTime(e.starts_at, lang)}</T></Row>
-                    <Row gap={6}><Icon name="pin" size={15} color={c.text2} /><T size={13} color={c.text2}>{L(e.venue_en, e.venue_ar)}</T></Row>
-                  </View>
-                </Card>
-              )} />
-          )}
-          <View style={{ paddingHorizontal: 20, gap: 12 }}>
-            <T size={18} w="semibold">{t('upcoming')}</T>
-            {list.length === 0 && <Empty text={t('noListings')} icon="calendar" />}
-            {list.map(e => (
-              <Card key={e.id} pad={12} onPress={() => router.push(`/event/${e.id}`)}>
-                <Row gap={14}>
-                  <View style={{ width: 72 }}><Poster ev={e} height={72} radius={10} /></View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Row justify="space-between" gap={6}><T size={16} w="semibold" style={{ flex: 1 }} numberOfLines={1}>{L(e.title_en, e.title_ar)}</T><Rating ev={e} /></Row>
-                    <T size={13} color={c.text2}>{fmtDate(e.starts_at, lang)} · {L(e.venue_en, e.venue_ar)}</T>
-                    <T size={14} w="semibold" color={c.price}>{t('from')} {sar(minPrice(e), lang)}</T>
-                  </View>
-                </Row>
-              </Card>
-            ))}
-          </View>
+          {featured.length > 0 && <View style={{ gap: 28 }}>
+            <SectionHeader title={L('Featured for you', 'مختارة لك')} onAll={() => router.push('/explore')} />
+            <HScroll gap={12}>{featured.map(e => <EventCardLarge key={e.id} e={e} saved={isSaved(e.id)} onSave={() => toggle(e.id)} />)}</HScroll>
+          </View>}
+
+          {trending.length > 0 && <View style={{ gap: 28 }}>
+            <SectionHeader title={L('Trending this week', 'الأكثر رواجًا هالأسبوع')} onAll={() => router.push('/explore')} />
+            <View style={{ paddingHorizontal: 24, gap: 10 }}>{trending.map(e => <EventRowCard key={e.id} e={e} />)}</View>
+          </View>}
+
+          {Object.keys(SECTION).filter(k => byCat(k).length > 0).map(k => (
+            <View key={k} style={{ gap: 28 }}>
+              <SectionHeader title={L(SECTION[k][0], SECTION[k][1])} onAll={() => setCat(k)} />
+              <HScroll gap={12}>{byCat(k).map((e: EventRow) => <EventCardCompact key={e.id} e={e} />)}</HScroll>
+            </View>
+          ))}
         </>
       )}
     </ScrollView>
